@@ -1,50 +1,80 @@
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'theme/expressive_theme.dart';
 import 'viewmodels/task_viewmodel.dart';
 import 'views/home/home_page.dart';
-import 'core/utils/time_utils.dart';
-import 'services/notification_service.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  
-  // 1. Inisialisasi Timezone Helper
-  TimeUtils.init();
-  
-  // 2. Inisialisasi Notification Service
-  await NotificationService().init();
+
+  // Enable edge-to-edge rendering immediately with zero blocking I/O before runApp.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+    ),
+  );
 
   runApp(const RemindyApp());
 }
 
-class RemindyApp extends StatelessWidget {
-  const RemindyApp({super.key});
+class RemindyApp extends StatefulWidget {
+  const RemindyApp({
+    super.key,
+    this.viewModel,
+    this.checkExactAlarmOnStart = true,
+  });
+
+  /// Optional injected ViewModel (used in tests and visual audits).
+  final TaskViewModel? viewModel;
+  final bool checkExactAlarmOnStart;
+
+  @override
+  State<RemindyApp> createState() => _RemindyAppState();
+}
+
+class _RemindyAppState extends State<RemindyApp> {
+  late final TaskViewModel _viewModel;
+  late final bool _ownsViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsViewModel = widget.viewModel == null;
+    _viewModel = widget.viewModel ?? TaskViewModel();
+    _viewModel.initialize();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsViewModel) {
+      _viewModel.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) {
-          final viewModel = TaskViewModel();
-          
-          viewModel.rescheduleAllNotifications(); 
-          
-          return viewModel;
-        }),
-      ],
-      child: MaterialApp(
-        title: 'Remindy',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          brightness: Brightness.dark, 
-          primarySwatch: Colors.blue,
-          scaffoldBackgroundColor: const Color(0xFF121212),
-          appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xFF1F1F1F),
-            elevation: 0,
-          ),
+    return TaskScope(
+      viewModel: _viewModel,
+      child: ListenableBuilder(
+        listenable: _viewModel,
+        builder: (context, child) {
+          return MaterialApp(
+            title: 'Remindy',
+            debugShowCheckedModeBanner: false,
+            themeMode: _viewModel.themeMode,
+            theme: RemindyTheme.light(),
+            darkTheme: RemindyTheme.dark(),
+            home: child,
+          );
+        },
+        child: HomePage(
+          checkExactAlarmOnStart: widget.checkExactAlarmOnStart,
         ),
-        home: const HomePage(), 
       ),
     );
   }

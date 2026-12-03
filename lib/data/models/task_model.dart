@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+
+@immutable
 class TaskModel {
   final int? id;
   final String title;
@@ -6,9 +9,9 @@ class TaskModel {
   final String category;
   final int priority;
   final bool isReminderActive;
-  final int isCompleted; 
+  final int isCompleted;
 
-  TaskModel({
+  const TaskModel({
     this.id,
     required this.title,
     required this.description,
@@ -19,24 +22,26 @@ class TaskModel {
     this.isCompleted = 0,
   });
 
-  // Konversi dari Map (Database) ke Object TaskModel
+  bool get isDone => isCompleted == 1;
+
+  bool isOverdueAt(DateTime now) => !isDone && deadline.isBefore(now);
+
   factory TaskModel.fromMap(Map<String, dynamic> map) {
     return TaskModel(
-      id: map['id'],
-      title: map['title'],
-      description: map['description'],
-      deadline: DateTime.parse(map['deadline']),
-      category: map['category'],
-      priority: map['priority'],
+      id: map['id'] as int?,
+      title: map['title'] as String,
+      description: (map['description'] as String?) ?? '',
+      deadline: DateTime.parse(map['deadline'] as String),
+      category: map['category'] as String,
+      priority: map['priority'] as int,
       isReminderActive: map['is_reminder_active'] == 1,
-      isCompleted: map['is_completed'],
+      isCompleted: (map['is_completed'] as int?) ?? 0,
     );
   }
 
-  // Konversi dari Object TaskModel ke Map (untuk simpan ke Database)
   Map<String, dynamic> toMap() {
-    return {
-      'id': id,
+    return <String, dynamic>{
+      if (id != null) 'id': id,
       'title': title,
       'description': description,
       'deadline': deadline.toIso8601String(),
@@ -47,7 +52,6 @@ class TaskModel {
     };
   }
 
-  // Helper untuk menduplikasi object dengan nilai baru (berguna saat update status)
   TaskModel copyWith({
     int? id,
     String? title,
@@ -69,4 +73,30 @@ class TaskModel {
       isCompleted: isCompleted ?? this.isCompleted,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is TaskModel &&
+        other.id == id &&
+        other.title == title &&
+        other.description == description &&
+        other.deadline == deadline &&
+        other.category == category &&
+        other.priority == priority &&
+        other.isReminderActive == isReminderActive &&
+        other.isCompleted == isCompleted;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    description,
+    deadline,
+    category,
+    priority,
+    isReminderActive,
+    isCompleted,
+  );
 }

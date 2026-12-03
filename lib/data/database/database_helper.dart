@@ -1,93 +1,146 @@
-import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'package:sqflite/sqflite.dart';
+
 import '../models/task_model.dart';
 
-class DatabaseHelper {
+/// Persistence contract used by [TaskViewModel] so production uses SQLite
+/// while tests can inject an in-memory repository without platform channels.
+abstract interface class TaskRepository {
+  Future<int> createTask(TaskModel task);
+  Future<List<TaskModel>> readAllTasks();
+  Future<int> updateTask(TaskModel task);
+  Future<int> deleteTask(int id);
+  Future<String?> readSetting(String key);
+  Future<void> writeSetting(String key, String value);
+}
+
+class DatabaseHelper implements TaskRepository {
   static final DatabaseHelper instance = DatabaseHelper._init();
-  static Database? _database;
+  static Future<Database>? _databaseFuture;
 
   DatabaseHelper._init();
 
-  // Getter database, jika belum ada maka inisialisasi
-  Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB('remindy.db');
-    return _database!;
+  static const int _dbVersion = 2;
+  static const String _dbFileName = 'remindy.db';
+
+  /// Returns the singleton SQLite database, coalescing concurrent open calls.
+  Future<Database> get database {
+    return _databaseFuture ??= _initDB(_dbFileName);
   }
 
-  // Membuka koneksi database
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
 
-    return await openDatabase(
+    return openDatabase(
       path,
-      version: 1,
+      version: _dbVersion,
       onCreate: _createDB,
+      onUpgrade: _upgradeDB,
     );
   }
 
-  // Membuat tabel saat pertama kali aplikasi dijalankan
-  Future _createDB(Database db, int version) async {
-    const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
-    const textType = 'TEXT NOT NULL';
-    const boolType = 'INTEGER NOT NULL'; // SQLite menggunakan 0/1
-    const intType = 'INTEGER NOT NULL';
-
+  Future<void> _createDB(Database db, int version) async {
     await db.execute('''
       CREATE TABLE tasks (
-        id $idType,
-        title $textType,
-        description $textType,
-        deadline $textType,
-        category $textType,
-        priority $intType,
-        is_reminder_active $boolType,
-        is_completed $boolType
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        deadline TEXT NOT NULL,
+        category TEXT NOT NULL,
+        priority INTEGER NOT NULL,
+        is_reminder_active INTEGER NOT NULL,
+        is_completed INTEGER NOT NULL
+      )
+    ''');
+    await _createIndexesAndSettings(db);
+  }
+
+  Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _createIndexesAndSettings(db);
+    }
+  }
+
+  Future<void> _createIndexesAndSettings(Database db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_tasks_deadline ON tasks(deadline)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_tasks_completed ON tasks(is_completed)',
+    );
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
       )
     ''');
   }
 
-  // --- CRUD OPERATIONS ---
-
-  // 1. Create (Tambah Tugas)
+  @override
   Future<int> createTask(TaskModel task) async {
-    final db = await instance.database;
-    return await db.insert('tasks', task.toMap());
+    final db = await database;
+    return db.insert('tasks', task.toMap());
   }
 
-  // 2. Read All (Ambil Semua Tugas)
+  @override
   Future<List<TaskModel>> readAllTasks() async {
-    final db = await instance.database;
-    // Mengurutkan berdasarkan deadline terdekat
+    final db = await database;
     final result = await db.query('tasks', orderBy: 'deadline ASC');
-    return result.map((json) => TaskModel.fromMap(json)).toList();
+    return result.map(TaskModel.fromMap).toList(growable: false);
   }
 
-  // 3. Update (Edit Tugas / Tandai Selesai)
+  @override
   Future<int> updateTask(TaskModel task) async {
-    final db = await instance.database;
+    final db = await database;
     return db.update(
       'tasks',
       task.toMap(),
       where: 'id = ?',
-      whereArgs: [task.id],
+      whereArgs: <Object?>[task.id],
     );
   }
 
-  // 4. Delete (Hapus Tugas)
+  @override
   Future<int> deleteTask(int id) async {
-    final db = await instance.database;
-    return await db.delete(
+    final db = await database;
+    return db.delete(
       'tasks',
       where: 'id = ?',
-      whereArgs: [id],
+      whereArgs: <Object?>[id],
     );
   }
-  
-  // 5. Close Database
-  Future close() async {
-    final db = await instance.database;
-    db.close();
+
+  @override
+  Future<String?> readSetting(String key) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_settings',
+      columns: const <String>['value'],
+      where: 'key = ?',
+      whereArgs: <Object?>[key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  @override
+  Future<void> writeSetting(String key, String value) async {
+    final db = await database;
+    await db.insert(
+      'app_settings',
+      <String, Object?>{'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> close() async {
+    final future = _databaseFuture;
+    if (future != null) {
+      final db = await future;
+      await db.close();
+      _databaseFuture = null;
+    }
   }
 }
