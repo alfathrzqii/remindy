@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/data/latest_10y.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -27,6 +27,9 @@ class NotificationService implements TaskNotificationScheduler {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
 
+  static const MethodChannel _timezoneChannel = MethodChannel(
+    'com.imkadev.remindy/timezone',
+  );
   static const String channelId = 'remindy_channel_id';
   static const String channelName = 'Remindy Notifications';
   static const String channelDesc = 'Pengingat tugas akademik';
@@ -60,8 +63,14 @@ class NotificationService implements TaskNotificationScheduler {
     try {
       tz_data.initializeTimeZones();
       try {
-        final currentTimeZone = await FlutterTimezone.getLocalTimezone();
-        tz.setLocalLocation(tz.getLocation(currentTimeZone));
+        final currentTimeZone = await _timezoneChannel.invokeMethod<String>(
+          'getLocalTimezone',
+        );
+        if (currentTimeZone != null && currentTimeZone.isNotEmpty) {
+          tz.setLocalLocation(tz.getLocation(currentTimeZone));
+        } else {
+          tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
+        }
       } catch (_) {
         tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
       }

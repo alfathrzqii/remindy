@@ -21,14 +21,8 @@
 -keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
 -keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
 
-# --- 3. FLUTTER EMBEDDING & ANDROID ENTRYPOINT ---
--keep public class * extends android.app.Activity
--keep class io.flutter.app.** { *; }
--keep class io.flutter.plugin.** { *; }
--keep class io.flutter.util.** { *; }
--keep class io.flutter.view.** { *; }
--keep class io.flutter.embedding.** { *; }
--keep class io.flutter.FlutterInjector { *; }
+# --- 3. OPTIONAL PLAY CORE DEFERRED COMPONENTS (unused in this app) ---
+-dontwarn com.google.android.play.core.**
 
 # --- 4. STRIP DEBUG LOGS IN RELEASE ---
 -assumenosideeffects class android.util.Log {
